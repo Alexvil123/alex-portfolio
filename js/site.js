@@ -37,6 +37,7 @@
       you.replaceChildren(line('span', 'You'), ' ', line('b', l.you));
       you.hidden = false; said.hidden = true; step.hidden = true;
       pose('listening', 'calm');
+      document.dispatchEvent(new Event('zyra-called'));
       const hiddenPart = bubble.getBoundingClientRect().bottom - 180; // the answer grows upwards: keep all of it on screen
       if (hiddenPart < 0) scrollBy({ top: hiddenPart, behavior: calm ? 'instant' : 'smooth' });
       let t = 650;
@@ -95,15 +96,15 @@
       + `<rect class="mark" x="0" y="${y(20)}" width="${4 * CW - 6}" height="${3 * RH - 6}" rx="12"/><rect class="mark" x="${x(5)}" y="${y(22)}" width="${CW - 6}" height="${RH - 6}" rx="9"/>`
       + text('mark-name', 2 * CW, y(21) + 34, 'Office')
       + `<rect class="mark" x="${x(8)}" y="${y(22)}" width="${CW - 6}" height="${RH - 6}" rx="9"/>` + text('mark-name small', x(8) + (CW - 6) / 2, y(22) + 32, 'Machine');
-    map.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Floor map of the warehouse, 341 places. The buttons beside it light up a lot.">${heads}${marks}${FLOOR.cells.map(cell).join('')}<g class="flag"><rect width="104" height="30" rx="8"/><text x="52" y="21">Give first</text></g></svg>`;
-    const svg = $('svg', map), cells = $$('.cell', svg), flag = $('.flag', svg), found = $('#found');
+    map.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Floor map of the warehouse, 341 places. The buttons beside it light up a lot.">${heads}<g class="bags">${FLOOR.cells.map(cell).join('')}</g><rect class="dim" y="${TOP - 3}" width="${W}" height="${H - TOP + 3}"/>${marks}<g class="hits"></g><g class="flag"><rect width="104" height="30" rx="8"/><text x="52" y="21">Give first</text></g></svg>`;
+    const svg = $('svg', map), cells = $$('.cell', svg), floor = $('.bags', svg), top = $('.hits', svg), flag = $('.flag', svg), found = $('#found');
 
     const show = (lot) => {
       const hits = [];
       FLOOR.cells.forEach((c, i) => c[4].forEach((s) => { if (s[0] === lot) hits.push({ i, code: c[0], bags: s[1], days: s[2] }); }));
       hits.sort((a, b) => b.days - a.days || a.i - b.i);
       svg.classList.toggle('search', !!lot);
-      cells.forEach((el) => { el.classList.remove('hit', 'first'); el.style.removeProperty('--n'); $('.rank', el).textContent = ''; });
+      [...top.children].forEach((el) => { el.classList.remove('hit', 'first'); $('.rank', el).textContent = ''; floor.append(el); });
       hits.forEach((h, n) => {
         const el = cells[h.i]; el.classList.add('hit'); el.classList.toggle('first', n === 0);
         el.style.setProperty('--n', n); $('.rank', el).textContent = n + 1;
@@ -111,7 +112,7 @@
       if (hits.length) {
         const [bx, by, w] = box(FLOOR.cells[hits[0].i]);
         flag.setAttribute('transform', `translate(${Math.min(W - 104, Math.max(0, bx + w / 2 - 52))} ${by - 36})`);
-        svg.append(cells[hits[0].i], flag); // on top of its neighbours
+        top.append(...hits.map((h) => cells[h.i]).reverse()); // above the dimmed floor, the oldest on top
       }
       const bags = hits.reduce((sum, h) => sum + h.bags, 0);
       found.innerHTML = lot
@@ -120,27 +121,11 @@
       $$('[data-lot]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lot === lot)));
     };
     $$('[data-lot]').forEach((b) => b.addEventListener('click', () => show(b.dataset.lot)));
-    // Start with every rice in colour, then find lot 87 once the map is on screen (large screens only).
-    if (calm || innerWidth <= 860 || !('IntersectionObserver' in window)) show('87');
-    else {
-      show('');
-      let touched = false;
-      $$('[data-lot]').forEach((b) => b.addEventListener('click', () => { touched = true; }, { once: true }));
-      const seen = new IntersectionObserver(([entry]) => {
-        if (!entry.isIntersecting) return;
-        seen.disconnect();
-        setTimeout(() => touched || show('87'), 1300);
-      }, { threshold: 0.3 });
-      seen.observe(map);
-    }
-  }
-
-  // ---------- Two drawings that run once, when they come on screen ----------
-  if (!calm && 'IntersectionObserver' in window) {
-    const once = new IntersectionObserver((entries) => entries.forEach((e) => {
-      if (e.isIntersecting) { e.target.classList.remove('wait'); once.unobserve(e.target); }
-    }), { threshold: 0.45 });
-    $$('.gate, .bars').forEach((el) => { el.classList.add('wait'); once.observe(el); });
+    // On large screens every rice starts in colour; when js/motion.js has filled the floor, lot 87 is found.
+    let waiting = !calm && innerWidth > 860 && 'IntersectionObserver' in window;
+    $$('[data-lot]').forEach((b) => b.addEventListener('click', () => { waiting = false; }));
+    show(waiting ? '' : '87');
+    document.addEventListener('floor-full', () => setTimeout(() => { if (waiting) { waiting = false; show('87'); } }, 900), { once: true });
   }
 
   // ---------- Copy the email address ----------
@@ -155,6 +140,7 @@
       box.remove();
     }
     copy.textContent = ok ? 'Copied' : 'Select the address above';
-    setTimeout(() => { copy.textContent = 'Copy address'; }, 2200);
+    if (ok) window.zyra?.pose('idle', 'success');
+    setTimeout(() => { copy.textContent = 'Copy address'; window.zyra?.pose('idle', 'calm'); }, 2200);
   });
 })();
