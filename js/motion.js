@@ -1,5 +1,5 @@
-// Everything that moves with the scroll. Without this file, or when the system asks for less motion,
-// the page shows its finished state and Zyra stays on the first screen.
+// What moves with the scroll: Zyra, the laptop, the warehouse, the stacked cards and the key sentences. (js/crew.js builds the page around them.)
+// Without this file, or when the system asks for less motion, the page shows its finished state and Zyra stays on the first screen.
 (() => {
   const root = document.documentElement;
   const $ = (selector, el = document) => el.querySelector(selector);
@@ -76,8 +76,8 @@
   addEventListener('scroll', wake, { passive: true });
 
   // ---------- Zyra goes to work ----------
-  // Home is the kolam on the first screen. On large screens the scroll flies her into her own app window;
-  // on phones she drops into it. At the end of the page she lands on the second kolam.
+  // Home is Alex's shoulder on the first screen. On large screens the scroll flies her into her own app window;
+  // on phones she drops into it. At the end of the page she lands on the last kolam.
   const canvas = $('#zyra'), dock = $('.dock'), finish = $('.end'), picture = $('.window img'), bubble = $('#bubble');
   const place = {};
   let live = false, at = 'road', flight = 0, rest = null, still = 0, lastY = -1, drop = null, take = 0, land = 1, talking = 0;
@@ -194,39 +194,13 @@
       wake();
     });
     for (const kind of ['beforeprint', 'afterprint']) addEventListener(kind, () => { if (live) picture.src = kind === 'beforeprint' ? withHer : without; });
-    // Someone talks to her on the first screen while she is away: go back to her.
-    document.addEventListener('zyra-called', () => {
-      talking = performance.now() + 6500;
-      if (at === 'road' && flight > 0.02) scrollTo({ top: 0, behavior: 'smooth' });
-    });
+    document.addEventListener('zyra-called', () => { talking = performance.now() + 6500; }); // while she answers, the scroll leaves her face alone
     // At the end she watches what you are about to do.
     $$('.mail a, .actions > *').forEach((el) => {
       for (const kind of ['pointerenter', 'focus']) el.addEventListener(kind, () => at === 'end' && !drop && show('idle', 'greeting'));
       for (const kind of ['pointerleave', 'blur']) el.addEventListener(kind, () => at === 'end' && !drop && show('idle', 'calm'));
     });
   }
-
-  // ---------- Headings open up from narrow to wide ----------
-  const headings = $$('.name, .more h2, .about h2, .contact h2').map((el) => ({ el, text: el.textContent.trim(), full: 100, lines: [], shown: '' }));
-  const span = (className, ...inside) => { const s = document.createElement('span'); s.className = className; s.append(...inside); return s; };
-  const breakLines = () => headings.forEach((h) => {
-    const style = getComputedStyle(h.el), size = parseFloat(style.fontSize), rows = new Map();
-    h.full = parseFloat(style.fontStretch) || 100;
-    h.el.replaceChildren(...h.text.split(' ').flatMap((w, i) => [i ? ' ' : '', span('', w)]));
-    [...h.el.children].forEach((s) => rows.set(s.offsetTop, [...(rows.get(s.offsetTop) || []), s.textContent]));
-    h.lines = [...rows.values()].map((words) => span('', words.join(' ')));
-    const boxes = h.lines.map((l) => span('line', l));
-    h.el.replaceChildren(...boxes.flatMap((l, i) => [i ? ' ' : '', l]));
-    // Each line keeps the room it needs when fully open, so nothing around it moves and the page isn't laid out again.
-    boxes.map((l) => [l, l.getBoundingClientRect()]).forEach(([l, { width, height }]) => {
-      l.style.cssText = `width: ${(width / size + 0.02).toFixed(3)}em; height: ${(height / size).toFixed(4)}em; contain: layout size;`;
-    });
-    h.shown = '';
-  });
-  headings.forEach((h) => track(h.el, 0.98, 0.42, (p) => {
-    const width = `${Math.round(mix(72, h.full, 1 - (1 - p) ** 1.5) * 2) / 2}%`;
-    if (width !== h.shown) { h.shown = width; h.lines.forEach((l) => { l.style.fontStretch = width; }); }
-  }));
 
   // ---------- Key sentences are read in, word by word ----------
   $$('.lead').forEach((el) => {
@@ -240,11 +214,8 @@
     });
   });
 
-  // ---------- Sheets, screens and pictures ----------
-  const feed = (el, name) => (p) => el.style.setProperty(name, p.toFixed(4));
-  $$('.sheet').forEach((el) => track(el, 1, 0.3, feed(el, '--in')));
-  const screens = $('.screens'), desk = $('#desk'), laptop = $('.laptop');
-  if (screens) track(screens, 1, (s) => (wide() && place.dock ? Math.min(land, s.y) - vh * 0.06 : s.y - vh * 0.42), feed(screens, '--open'));
+  // ---------- The laptop opens, the last kolam is drawn ----------
+  const desk = $('#desk'), laptop = $('.laptop');
   if (desk && laptop) {
     // The lid turns on its hinge while the base sinks just enough to keep the lid's upper edge below the heading.
     const lift = (p) => {
@@ -258,8 +229,6 @@
       desk.style.setProperty('--lift', lift(p).toFixed(1));
     });
   }
-  $$('.crop, .godown-more .phone').forEach((el) => track(el, 1, 0.5, feed(el, '--open')));
-  if ($('.me')) track($('.me'), 0.95, 0.12, feed($('.me'), '--open'));
   if (finish) track(finish, (s) => s.y + s.h * 0.35 - vh, (s) => s.y + s.h * 1.05 - vh, (p) => $('.floor', finish).style.setProperty('--left', (1 - p).toFixed(4)));
 
   // ---------- Cards stack up ----------
@@ -305,25 +274,25 @@
     };
   }
 
-  // ---------- Things that happen once, when they come on screen ----------
+  // ---------- The wall and the two bars: they move once they are built and in view ----------
+  const waiting = $$('.gate, .bars');
   const once = new IntersectionObserver((entries) => entries.forEach((e) => {
     if (e.isIntersecting) { e.target.classList.remove('wait'); once.unobserve(e.target); }
   }), { rootMargin: '0px 0px -10% 0px', threshold: 0.2 });
-  $$('.gate, .bars, .points').forEach((el) => { el.classList.add('wait'); once.observe(el); });
+  waiting.forEach((el) => el.classList.add('wait'));
+  document.addEventListener('built', (e) => waiting.forEach((el) => { if (e.target.contains(el)) once.observe(el); }), true);
   addEventListener('beforeprint', () => $$('.wait').forEach((el) => el.classList.remove('wait')));
 
   // ---------- Start ----------
   const refresh = () => { measure(); settle(); tracks.forEach((t) => { t.p = -1; }); wake(); };
-  breakLines();
   refresh();
-  document.fonts?.ready.then(() => { breakLines(); refresh(); });
+  document.fonts?.ready.then(refresh);
   addEventListener('load', refresh);
   new ResizeObserver(refresh).observe(document.body);
   addEventListener('resize', () => {
     const turned = innerWidth !== vw;
     if (!turned && Math.abs(innerHeight - vh) < 160 && matchMedia('(pointer: coarse)').matches) return; // a phone's address bar came or went
     vw = innerWidth; vh = innerHeight;
-    if (turned) breakLines();
     refresh();
   });
 })();
